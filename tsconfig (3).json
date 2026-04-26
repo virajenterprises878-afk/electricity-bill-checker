@@ -1,0 +1,92 @@
+import { Router } from "express";
+import {
+  fetchBill,
+  getElectricityBillers,
+  type ParsedBiller,
+} from "../lib/vi-bbps.js";
+
+const router = Router();
+const DEFAULT_MOBILE = "9876543210";
+
+// GET /api/electricity/billers
+router.get("/electricity/billers", async (_req, res) => {
+  try {
+    const billers = await getElectricityBillers(DEFAULT_MOBILE);
+    res.json({ billers });
+  } catch (err) {
+    console.error("billerlist failed:", err);
+    res.status(502).json({ status: "FAILURE", failureReason: String(err) });
+  }
+});
+
+// POST /api/electricity/fetch-bill
+router.post("/electricity/fetch-bill", async (req, res) => {
+  const { billerId, mobile, fields } = (req.body ?? {}) as {
+    billerId?: string;
+    mobile?: string;
+    fields?: { name: string; value: string }[];
+  };
+
+  if (!billerId || !mobile || !Array.isArray(fields) || fields.length === 0) {
+    res.status(400).json({
+      status: "FAILURE",
+      failureReason: "billerId, mobile and at least one field are required.",
+    });
+    return;
+  }
+
+  if (!/^\d{10}$/.test(mobile)) {
+    res.status(400).json({
+      status: "FAILURE",
+      failureReason: "Mobile number must be exactly 10 digits.",
+    });
+    return;
+  }
+
+  try {
+    const billers = await getElectricityBillers(mobile);
+    const biller: ParsedBiller | undefined = billers.find(
+      (b) => b.id === billerId
+    );
+
+    if (!biller) {
+      res.status(404).json({
+        status: "FAILURE",
+        failureReason: `Unknown biller: ${billerId}`,
+      });
+      return;
+    }
+
+    const raw = await fetchBill({ biller, mobile, fields });
+
+    // Convert paise → rupees
+    let amount = raw.amount ?? null;
+    if (amount && amount.value != null) {
+      const numeric = Number(amount.value);
+      const unitOk =
+        amount.unit == null ||
+        /^(INR|RS|RUPEE|PAISE)/i.test(String(amount.unit));
+      if (Number.isFinite(numeric) && unitOk) {
+        amount = { unit: "INR", value: numeric / 100 };
+      }
+    }
+
+    res.json({
+      status: raw.STATUS ?? "FAILURE",
+      biller: { id: biller.id, name: biller.name },
+      consumerName: raw.consumerName ?? null,
+      billNumber: raw.billNumber ?? null,
+      billDate: raw.billDate ?? null,
+      dueDate: raw.dueDate ?? null,
+      amount,
+      billDetails: raw.billDetails ?? null,
+      failureReason: raw.FAILURE_REASON ?? null,
+      errorCode: raw.CAUSING_SYSTEM_ERROR_CODE ?? null,
+    });
+  } catch (err) {
+    console.error("fetch-bill failed:", err);
+    res.status(502).json({ status: "FAILURE", failureReason: String(err) });
+  }
+});
+
+export default router;

@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: electricity-bill-checker
+    runtime: node
+    buildCommand: npm install && npm run build
+    startCommand: node api-server/dist/index.js
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: NODE_ENV
+        value: production

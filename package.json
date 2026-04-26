@@ -1,0 +1,11 @@
+{
+  "name": "electricity-bill-checker",
+  "private": true,
+  "workspaces": ["api-server", "bill-checker"],
+  "scripts": {
+    "build": "npm run build --workspace=bill-checker && npm run build --workspace=api-server",
+    "start": "node api-server/dist/index.js",
+    "dev:api": "npm run dev --workspace=api-server",
+    "dev:ui": "npm run dev --workspace=bill-checker"
+  }
+}
